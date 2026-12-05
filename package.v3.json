@@ -102,7 +102,7 @@
     "author_url": "https://github.com/wio-ki",
     "plugin_readme": "https://github.com/wio-ki/MoviePilot-Plugins/blob/main/README.md",
     "level": 1,
-    "release": true,
+    "release": false,
     "system_version": ">=3.0.0",
     "history": {
       "v2.9.1": "修复「媒体入库自动生成封面」找不到媒体库：Emby 子文件夹内条目的 ParentId 是父文件夹 ID（非媒体库 ID），条目 Path 为 smb:// 网络路径而库的 Locations 是容器内本地路径，两种匹配均失败。新增按 LibraryOptions.PathInfos[].NetworkPath 匹配归属库，保留原 ParentId / Locations 逻辑。基于上游 v2.9.0，来源合并至 jiuyaozhuce/MoviePilot-Plugins。",
