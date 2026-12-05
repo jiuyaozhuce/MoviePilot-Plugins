@@ -261,14 +261,23 @@ class CoverOrchestrator:
                     if isinstance(iteminfo, dict)
                     else getattr(iteminfo, "path", None)
                 )
-                library = next(
-                    (
-                        c
-                        for c in libraries
-                        if c.get("Locations") and any(path_is_under(item_path, loc) for loc in c.get("Locations", []))
-                    ),
-                    None,
-                )
+                # Emby keeps series in nested folders, so the item's ParentId is
+                # the immediate folder rather than the library itself. Its Path
+                # is a NetworkPath (smb://...), which never matches the library's
+                # local Locations (/媒体库/...). Fall back to the network paths
+                # recorded in LibraryOptions.PathInfos before giving up.
+                for candidate in libraries:
+                    candidate_paths = list(candidate.get("Locations") or [])
+                    options = candidate.get("LibraryOptions") or {}
+                    for path_info in options.get("PathInfos") or []:
+                        if isinstance(path_info, dict):
+                            for key in ("NetworkPath", "Path"):
+                                value = path_info.get(key)
+                                if value:
+                                    candidate_paths.append(value)
+                    if candidate_paths and any(path_is_under(item_path, p) for p in candidate_paths):
+                        library = candidate
+                        break
         if not library or not adapter:
             logger.warning(f"找不到 {title_year} 所在媒体库")
             return
