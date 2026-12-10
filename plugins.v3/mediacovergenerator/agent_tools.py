@@ -107,7 +107,25 @@ class CoverSetStyleInput(BaseModel):
             "reset_all（全部媒体库恢复跟随默认风格）、"
             "assign_styles（按 1-16 顺序给全部启用媒体库分配不同动态风格）、"
             "assign_and_generate（顺序分配不同动态风格并立即后台生成）、"
-            "rotate（所有风格顺延轮换一档）"
+            "rotate（按轮换范围顺延轮换一档）、"
+            "rotate_and_generate（按轮换范围顺延轮换一档并立即后台生成封面）"
+        ),
+    )
+    rotate_styles: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            "自定义风格轮换范围列表（支持风格编号 1-16、ID 或中文名，如 ['1', '3', '5'] 或 ['巨幕', '焦距', '胶卷']）；"
+            "若同时提供 library_name 则仅设置该媒体库的独立轮换范围（传 [] 恢复跟随全局）；"
+            "未提供 library_name 时设置全局默认轮换范围（传 [] 恢复全部 16 款）。"
+            "可单独设置，也可搭配 batch_action='rotate' / 'rotate_and_generate' 一键生效"
+        ),
+    )
+    library_rotate_styles: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description=(
+            "一键为多个媒体库分别设置独立轮换风格范围，键为媒体库名称、值为风格编号/中文名列表，"
+            "例如 {'电影': ['1', '3', '5'], '日漫': ['2', '3', '8']}；某库传空列表 [] 表示清除该库独立轮换池恢复跟随全局。"
+            "可搭配 batch_action='rotate' / 'rotate_and_generate' 一次调用完成配置、轮换与生成"
         ),
     )
     theme_pack: Optional[str] = Field(
@@ -119,7 +137,7 @@ class CoverSetStyleInput(BaseModel):
     )
     generate: bool = Field(
         default=False,
-        description="配合 theme_pack 使用，设为 True 时套用主题后立即后台生成封面",
+        description="配合 theme_pack 或 rotate_styles 使用，设为 True 时套用/轮换后立即后台生成封面",
     )
     pin_titles: Optional[List[str]] = Field(
         default=None,
@@ -180,6 +198,21 @@ class CoverUpdateConfigInput(BaseModel):
     notify: Optional[bool] = Field(default=None, description="封面更新完成后是否发送通知")
     cron: Optional[str] = Field(default=None, description="5 段定时更新 Cron 表达式（如 '0 3 * * *'），传空字符串清除定时")
     rotate_style: Optional[bool] = Field(default=None, description="定时更新前是否自动轮换一次封面风格")
+    rotate_styles: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            "全局自定义风格轮换范围（支持风格编号 1-16、ID 或中文名列表，如 ['巨幕', '焦距', '胶卷']）；"
+            "传空列表 [] 恢复全部 16 款全量轮换；传入非空列表且未显式关闭 rotate_style 时将自动开启定时轮换"
+        ),
+    )
+    library_rotate_styles: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description=(
+            "按媒体库分别设置独立轮换风格范围，键为媒体库名、值为风格编号或中文名列表，"
+            "如 {'电影': ['1', '3', '5'], '日漫': ['2', '3', '8']}；某库传 [] 清除该库独立轮换池。"
+            "传入非空池且未显式关闭 rotate_style 时将自动开启定时轮换"
+        ),
+    )
     delay: Optional[int] = Field(default=None, ge=0, le=3600, description="入库监控聚合延迟秒数")
     selected_servers: Optional[List[str]] = Field(default=None, description="要处理的媒体服务器名称列表")
     include_libraries: Optional[List[str]] = Field(
@@ -308,8 +341,11 @@ def build_agent_tools(plugin_id: str) -> List[Type[Any]]:
         description: str = (
             "Change cover style (1-16 or Chinese name such as 序幕/巨幕/百叶/焦距/叠影/胶卷/窥视), switch "
             "animated/static variant, reset one or all libraries to default style, assign distinct animated styles "
-            "across libraries (optionally generate immediately), rotate styles, or update per-library overrides "
-            "(locked, sort_by, bg_color, custom_dir) in MediaCoverGenerator (动态封面工坊). Requires admin permission."
+            "across libraries (optionally generate immediately), configure global or per-library custom rotation "
+            "style pools (rotate_styles with optional library_name, or library_rotate_styles for multiple libraries "
+            "at once such as {'电影': ['1','3','5'], '日漫': ['2','3','8']}) and rotate styles (optionally generate "
+            "immediately via rotate_and_generate), or update per-library overrides (locked, sort_by, bg_color, "
+            "custom_dir, pin_titles, exclude_titles) in MediaCoverGenerator (动态封面工坊). Requires admin permission."
         )
         args_schema: Type[BaseModel] = CoverSetStyleInput
         require_admin: bool = True
@@ -321,9 +357,15 @@ def build_agent_tools(plugin_id: str) -> List[Type[Any]]:
                     "reset_all": "正在让全部媒体库恢复跟随默认风格...",
                     "assign_styles": "正在为全部启用媒体库按顺序分配动态风格...",
                     "assign_and_generate": "正在顺序分配动态风格并启动后台生成...",
-                    "rotate": "正在轮换动态封面工坊风格...",
+                    "rotate": "正在按轮换范围切换动态封面工坊风格...",
+                    "rotate_and_generate": "正在按轮换范围切换风格并启动后台封面生成...",
                 }
                 return labels.get(str(batch).strip().lower(), f"正在执行批量风格操作（{batch}）...")
+            if kwargs.get("library_rotate_styles") is not None:
+                return "正在按媒体库设置自定义风格轮换范围..."
+            if kwargs.get("rotate_styles") is not None:
+                lib = kwargs.get("library_name")
+                return f"正在为「{lib}」设置独立风格轮换范围..." if lib else "正在更新全局风格轮换范围..."
             lib = kwargs.get("library_name") or "全部媒体库"
             style = kwargs.get("style") or kwargs.get("variant") or "独立设置"
             return f"正在为「{lib}」调整封面风格或覆写设置（{style}）..."
@@ -339,6 +381,8 @@ def build_agent_tools(plugin_id: str) -> List[Type[Any]]:
             bg_color: Optional[str] = None,
             custom_dir: Optional[str] = None,
             batch_action: Optional[str] = None,
+            rotate_styles: Optional[List[str]] = None,
+            library_rotate_styles: Optional[Dict[str, List[str]]] = None,
             theme_pack: Optional[str] = None,
             generate: bool = False,
             pin_titles: Optional[List[str]] = None,
@@ -367,6 +411,8 @@ def build_agent_tools(plugin_id: str) -> List[Type[Any]]:
                 bg_color=bg_color,
                 custom_dir=custom_dir,
                 batch_action=batch_action,
+                rotate_styles=rotate_styles,
+                library_rotate_styles=library_rotate_styles,
                 theme_pack=theme_pack,
                 generate=bool(generate),
                 pin_titles=pin_titles,
@@ -459,7 +505,7 @@ def build_agent_tools(plugin_id: str) -> List[Type[Any]]:
         name: str = _scoped_name("mcg_update_config", plugin_id)
         description: str = (
             "Update any settings of MediaCoverGenerator (动态封面工坊) across all 6 config tabs: basic "
-            "(enabled, transfer_monitor, notify, cron, rotate_style, delay, selected_servers, "
+            "(enabled, transfer_monitor, notify, cron, rotate_style, rotate_styles, library_rotate_styles, delay, selected_servers, "
             "include_libraries, sort_by, zspace_scheduled_local), style appearance (resolution, use_primary, "
             "blur_size, color_ratio, bg_color_mode, custom_bg_color), titles (title_config, set_library_title, "
             "fill_title_template), typography (typography_preset, zh/en font presets/custom, title_scale, sizes, "

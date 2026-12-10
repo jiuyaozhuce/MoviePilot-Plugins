@@ -44,6 +44,13 @@ class AssignStylesRequest(BaseModel):
     confirmed: bool = True
 
 
+class RotateStylesRequest(BaseModel):
+    """按轮换范围顺延一档（可选同时更新轮换范围或立即触发生成）。"""
+
+    generate: bool = False
+    rotate_styles: Optional[List[int]] = None
+
+
 class SetCoverStyleRequest(BaseModel):
     """设置默认风格 ID（static_1..16 / animated_1..16）请求。"""
 
@@ -89,6 +96,7 @@ class LibraryOverrideRequest(BaseModel):
     custom_dir: str = Field(default="", max_length=512)
     pinned_items: Optional[List[PinnedMediaItem]] = None
     excluded_items: Optional[List[PinnedMediaItem]] = None
+    rotate_styles: Optional[List[int]] = None
 
 
 class ApplyThemePackRequest(BaseModel):
@@ -202,6 +210,7 @@ class LibraryOverrideItem(BaseModel):
     custom_dir: str = ""
     pinned_items: List[PinnedMediaItem] = Field(default_factory=list)
     excluded_items: List[PinnedMediaItem] = Field(default_factory=list)
+    rotate_styles: List[int] = Field(default_factory=list)
 
 
 class ThemePackItem(BaseModel):
@@ -347,6 +356,7 @@ class StateData(BaseModel):
     asset_base: Optional[str] = None
     static_asset_base: Optional[str] = None
     rotate_style: Optional[bool] = None
+    rotate_styles: Optional[List[int]] = None
     cron: Optional[str] = None
     anonymous: Optional[bool] = None
     local_preview: Optional[LocalPreviewData] = None
@@ -415,6 +425,13 @@ class OptionItem(BaseModel):
     value: str
 
 
+class IntOptionItem(BaseModel):
+    """整数值下拉选择项。"""
+
+    title: str
+    value: int
+
+
 class LibraryFormOptionItem(BaseModel):
     """表单媒体库下拉项及标题模板。"""
 
@@ -435,6 +452,7 @@ class FormMetaData(BaseModel):
     server_items: Optional[List[OptionItem]] = None
     server_hint: Optional[str] = None
     style_count: Optional[int] = None
+    style_options: Optional[List[IntOptionItem]] = None
     saved_config: Optional[Dict[str, Any]] = None
     default_model: Optional[Dict[str, Any]] = None
     asset_base: Optional[str] = None
