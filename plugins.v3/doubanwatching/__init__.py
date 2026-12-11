@@ -777,21 +777,20 @@ class DouBanWatching(_PluginBase):
                     },
                     'slots': {
                         'item.actions': '''
-                            <v-btn size="x-small" variant="tonal" color="primary" @click="retryItem(props.item.actions)">
+                            <v-btn size="x-small" variant="tonal" color="primary" @click="$parent.retryItem(props.item.actions)">
                                 立即重试
                             </v-btn>
-                            <v-btn size="x-small" variant="tonal" color="error" @click="removeItem(props.item.actions)">
+                            <v-btn size="x-small" variant="tonal" color="error" @click="$parent.removeItem(props.item.actions)">
                                 移除
                             </v-btn>
                         '''
-                    },
-                    'methods': {
-                        'retryItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/retry", { title }); this.$message(res.data.message); if (res.data.success) this.$refs.table.refresh(); }',
-                        'removeItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/remove", { title }); this.$message(res.data.message); if (res.data.success) this.$refs.table.refresh(); }'
-                    },
-                    'ref': 'table'
+                    }
                 }
-            ]
+            ],
+            'methods': {
+                'retryItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/retry", { title }); this.$message(res.data.message); if (res.data.success) this.$forceUpdate(); }',
+                'removeItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/remove", { title }); this.$message(res.data.message); if (res.data.success) this.$forceUpdate(); }'
+            }
         }]
 
 
