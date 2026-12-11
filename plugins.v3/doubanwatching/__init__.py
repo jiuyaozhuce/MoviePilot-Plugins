@@ -32,7 +32,7 @@ class DouBanWatching(_PluginBase):
     # 插件图标
     plugin_icon = "douban.png"
     # 插件版本
-    plugin_version = "v1.9.21"
+    plugin_version = "v1.9.22"
     # 插件作者
     plugin_author = "honue"
     # 作者主页
@@ -265,7 +265,8 @@ class DouBanWatching(_PluginBase):
                         "subject_name": subject_name,
                         "status": status,
                         "poster_path": poster_path,
-                        "type": mediaType
+                        "type": mediaType,
+                        "added_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     }
                     self.save_data('wait', self._wait_process)
                     logger.error(f"{title} 添加到待同步列表")
@@ -717,7 +718,82 @@ class DouBanWatching(_PluginBase):
         return False
 
     def get_page(self) -> List[dict]:
-        pass
+        """
+        数据页面：展示待同步（同步失败）的条目。
+        来源：插件持久化存储的 'wait' 队列。
+        """
+        wait_data: Dict = self.get_data('wait') or {}
+        if not wait_data:
+            return [{
+                'component': 'VAlert',
+                'props': {
+                    'type': 'success',
+                    'variant': 'tonal',
+                    'text': '暂无同步失败的条目，待同步队列为空'
+                }
+            }]
+
+        # 表头
+        headers = [
+            {'text': '标题', 'value': 'title', 'sortable': False},
+            {'text': '类型', 'value': 'type', 'sortable': False},
+            {'text': '豆瓣条目', 'value': 'subject_name', 'sortable': False},
+            {'text': '同步状态', 'value': 'status', 'sortable': False},
+            {'text': '加入队列时间', 'value': 'added_at', 'sortable': False},
+            {'text': '操作', 'value': 'actions', 'sortable': False, 'width': 120}
+        ]
+
+        rows = []
+        for title, info in wait_data.items():
+            if not isinstance(info, dict):
+                continue
+            rows.append({
+                'title': title,
+                'type': '电视剧' if info.get('type') == 'TV' else '电影',
+                'subject_name': info.get('subject_name', '未知'),
+                'status': '在看' if info.get('status') == 'do' else '看过',
+                'added_at': info.get('added_at', '未知'),
+                'actions': title  # 用标题作为 key 传给前端按钮
+            })
+
+        return [{
+            'component': 'VCard',
+            'props': {'variant': 'tonal', 'class': 'pa-4'},
+            'content': [
+                {
+                    'component': 'div',
+                    'props': {'class': 'text-h6 mb-4'},
+                    'text': f'待同步队列（共 {len(rows)} 条）'
+                },
+                {
+                    'component': 'VDataTable',
+                    'props': {
+                        'headers': headers,
+                        'items': rows,
+                        'item-key': 'title',
+                        'density': 'compact',
+                        'hide-default-footer': True,
+                        'mobile-breakpoint': 0
+                    },
+                    'slots': {
+                        'item.actions': '''
+                            <v-btn size="x-small" variant="tonal" color="primary" @click="retryItem(props.item.actions)">
+                                立即重试
+                            </v-btn>
+                            <v-btn size="x-small" variant="tonal" color="error" @click="removeItem(props.item.actions)">
+                                移除
+                            </v-btn>
+                        '''
+                    },
+                    'methods': {
+                        'retryItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/retry", { title }); this.$message(res.data.message); if (res.data.success) this.$refs.table.refresh(); }',
+                        'removeItem': 'async (title) => { const res = await this.$api.post("/api/v1/plugin/DouBanWatching/remove", { title }); this.$message(res.data.message); if (res.data.success) this.$refs.table.refresh(); }'
+                    },
+                    'ref': 'table'
+                }
+            ]
+        }]
+
 
     def get_state(self) -> bool:
         return self._enable
@@ -730,7 +806,61 @@ class DouBanWatching(_PluginBase):
         pass
 
     def get_api(self) -> List[Dict[str, Any]]:
-        pass
+        """
+        数据页面 API：重试单条 / 移除单条
+        """
+        return [
+            {
+                "path": "/retry",
+                "methods": ["POST"],
+                "handler": "api_retry_wait_item",
+                "auth": True
+            },
+            {
+                "path": "/remove",
+                "methods": ["POST"],
+                "handler": "api_remove_wait_item",
+                "auth": True
+            }
+        ]
+
+    def api_retry_wait_item(self, request_data: Dict) -> Dict[str, Any]:
+        """手动重试单个待同步条目"""
+        title = request_data.get("title")
+        if not title:
+            return {"success": False, "message": "缺少 title 参数"}
+
+        wait_data: Dict = self.get_data('wait') or {}
+        item = wait_data.get(title)
+        if not item:
+            return {"success": False, "message": f"待同步队列中未找到: {title}"}
+
+        processed_items: Dict = self.get_data('data') or {}
+        logger.info(f"手动重试同步: {title}")
+        result = self._sync_to_douban(title, item["status"], item["type"],
+                                      processed_items, item["poster_path"])
+
+        if result is True:
+            return {"success": True, "message": f"{title} 同步成功，已从队列移除"}
+        elif result is None:
+            return {"success": False, "message": "豆瓣访问不可用，条目已保留在队列"}
+        else:
+            return {"success": False, "message": f"{title} 同步失败，已保留在队列"}
+
+    def api_remove_wait_item(self, request_data: Dict) -> Dict[str, Any]:
+        """手动移除单个待同步条目"""
+        title = request_data.get("title")
+        if not title:
+            return {"success": False, "message": "缺少 title 参数"}
+
+        wait_data: Dict = self.get_data('wait') or {}
+        if title in wait_data:
+            del wait_data[title]
+            self.save_data('wait', wait_data)
+            logger.info(f"手动移除待同步条目: {title}")
+            return {"success": True, "message": f"{title} 已从待同步队列移除"}
+        else:
+            return {"success": False, "message": f"待同步队列中未找到: {title}"}
 
     @staticmethod
     def exclude_keyword(path: str, keywords: str) -> Dict[str, Any]:

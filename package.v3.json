@@ -22,7 +22,7 @@
   "name": "豆瓣书影音档案",
   "description": "将剧集在看、看完状态同步到豆瓣书影音档案。",
   "labels": "豆瓣",
-  "version": "1.9.21",
+  "version": "1.9.22",
   "icon": "douban.png",
   "author": "jiuyaozhuce",
   "project_url": "https://github.com/jiuyaozhuce/MoviePilot-Plugins",
@@ -31,6 +31,7 @@
   "system_version": ">=3.0.0",
   "repo": "https://github.com/jiuyaozhuce/MoviePilot-Plugins",
   "history": {
+   "v1.9.22": "新增数据页面（插件详情页 → 数据）：展示待同步队列（同步失败条目），含标题、类型、豆瓣条目、同步状态、入队时间；每行提供“立即重试”“移除”按钮，调用后端 /retry /remove API，成功后自动刷新表格；wait 条目新增 added_at 时间戳。",
    "v1.9.21": "合并上游 honue/MoviePilot-Plugins v1.9.8/v1.9.9 修复：①修未开播误判成功（bool False 先于 ret==0 判断）；②删 403 刷 ck 重试，改用 unavailable 标志——403/连接异常/非 JSON 响应停止本轮补同步；③重构补同步为 _retry_pending 统一入口，修旧版边遍历边删 wait dict 导致 RuntimeError 崩溃；④第 1 集、媒体识别失败路径补上补同步触发；⑤三态返回 Optional[bool] 区分成功/条目失败/访问不可用。保留 V3 SDK 适配与 media_source/media_id 识别。",
    "v1.9.20": "V3 SDK 适配：config / events / logging / media / plugin / network 等旧路径（app.core.* / app.log / app.utils.http / app.helper.cookiecloud / app.db.plugindata_oper）统一改为 app.sdk.* 正式入口；在 MoviePilot v3.2.6 容器内逐项实测，新旧符号均为同一对象，MediaChain / schemas / db.oper 保持 V3 正规路径。功能与配置不变，仅消除对宿主旧插件兼容层的依赖。",
    "v1.9.19": "修复非当年月份卡文字溢出：年份改为独立一行小字（25年/9月 分两行），月份行与年份行加 max-width 溢出保护",
